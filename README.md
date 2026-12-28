@@ -107,6 +107,7 @@ During playback, the player displays a compact single-line status bar:
 
 - `m68k-atari-mint-gcc` cross-compiler toolchain (or native GCC under FreeMiNT)
 - Customized `libmad-0.15.1b` built with `-DFPM_68K -m68030 -msoft-float -O3` (including dynamic `mad_max_subbands`, `mad_stereo_mode`, and 16-band `dct32` optimization)
+- cp libmad_patches/* /path/to/libmad-0.15.1b/
 
 ### Compile
 
@@ -127,3 +128,8 @@ This produces `tt_mp3.ttp` with TT-RAM flags (`-mprg-flags=0x07`) so both progra
 - `id3.c` / `id3.h` — ID3v2 (UTF-8/UTF-16/Latin-1) & ID3v1 parser with Atari ST character mapping
 - `playlist.c` / `playlist.h` — `.m3u` parser, TOS wildcard expander (`Fsfirst`/`Fsnext`), and Fisher-Yates shuffle
 - `player.h` — Shared version info, memory flags, and assembly prototypes
+
+## License
+
+This project is licensed under the **GNU General Public License v2.0 (GPL-2.0)** — see the [LICENSE](LICENSE) file for details.
+It statically links against a modified version of [libmad](https://www.underbit.com/products/mad/) (Copyright © 2000–2004 Underbit Technologies, Inc., GPL-2.0).

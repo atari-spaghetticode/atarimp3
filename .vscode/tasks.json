@@ -1,0 +1,23 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Build Atari TT MP3-Player",
+            "type": "shell",
+            "command": "make",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "Build & Run in Hatari (Windows)",
+            "type": "shell",
+            "command": "make && /mnt/c/Pfad/zu/hatari.exe --machine tt --ttram 16 --tos /mnt/c/Pfad/zu/tos306de.img ./tt_mp3.ttp test.mp3",
+            "dependsOn": ["Build Atari TT MP3-Player"],
+            "problemMatcher": ["$gcc"]
+        }
+    ]
+}
+

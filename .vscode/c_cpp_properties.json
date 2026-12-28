@@ -1,0 +1,23 @@
+{
+    "configurations": [
+        {
+            "name": "Atari TT (m68k-atari-mint)",
+            "includePath": [
+                "${workspaceFolder}/**",
+                "/usr/m68k-atari-mint/include",
+                "/usr/local/m68k-atari-mint/include",
+                "/opt/cross-mint/m68k-atari-mint/include"
+            ],
+            "defines": [
+                "__MINT__",
+                "__m68k__",
+                "__mc68030__"
+            ],
+            "compilerPath": "/usr/bin/m68k-atari-mint-gcc",
+            "cStandard": "c99",
+            "intelliSenseMode": "gcc-m68k"
+        }
+    ],
+    "version": 4
+}
+
