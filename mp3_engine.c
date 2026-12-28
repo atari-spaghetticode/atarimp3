@@ -618,7 +618,7 @@ void mp3_engine_seek(long delta_sec)
 void mp3_engine_set_subbands(unsigned int sb)
 {
     if (sb < 4)  sb = 4;
-    if (sb > 15) sb = 15;
+    if (sb > 16) sb = 16;
     mad_max_subbands = sb;
     status.subbands  = sb;
 
