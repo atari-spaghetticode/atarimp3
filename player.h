@@ -11,7 +11,7 @@
 #define MX_PREFTTRAM  3
 #endif
 
-#define PLAYER_VERSION "1.2.0"
+#define PLAYER_VERSION "1.2.1"
 #define PLAYER_BUILD   __DATE__
 
 #define RINGBUF_SIZE        65536L
@@ -19,7 +19,8 @@
 #define READ_CHUNK          16384L
 
 #define DMA_SAMPLES_PER_BUF 4578L   /* 14 Frames à 327 Paare (~365 ms @ 12.517 Hz) */
-#define DMA_BUF_BYTES       (DMA_SAMPLES_PER_BUF * 2) /* 9156 Bytes */
+//#define DMA_BUF_BYTES       (DMA_SAMPLES_PER_BUF * 2) /* 9156 Bytes */
+#define DMA_BUF_BYTES 32768L
 
 /* =========================================================================
  * MP3 Frame Header & Side Information (MPEG-1 Layer III)
@@ -68,17 +69,24 @@ int mp3_parse_side_info(const uint8_t *side_bytes, const Mp3FrameHeader *hdr, Mp
 extern volatile uint8_t *next_fill_buf;
 extern volatile int32_t buffer_empty_flag;
 
+const char *get_machine_name(void);
+
 void setup_cpu_caches(void);
 void sync_dma_buffer(void);
 void audio_set_25khz(int enable_25k);
 
 void audio_start(uint8_t *buf_a, uint8_t *buf_b, uint32_t size);
 void audio_stop(void);
+void audio_shutdown(void);
 
 void     convert_16_to_8_dither(const int16_t *src, uint8_t *dst, int32_t pairs_minus1, uint32_t *seed);
 uint32_t bitreader_read(const uint8_t *buf, uint32_t *bit_pos, int num_bits);
 uint32_t bitreader_peek(const uint8_t *buf, uint32_t bit_pos, int num_bits);
 uint8_t *audio_get_free_buffer(void);
+
+uint32_t audio_get_output_hz(int high_rate);
+int      audio_init_hardware(void);
+int      audio_is_16bit_xbios(void);
 
 void resample_and_dither_mono(const int32_t *src_mad,
                               uint8_t       *dst_dma,
@@ -93,28 +101,10 @@ void resample_and_dither_stereo(const int32_t *src_left,
                                 uint32_t       step_16_16,
                                 uint32_t      *dither_seed);
 
-
-
-/* =========================================================================
- * Huffman-Dekodierung & Festkomma-Dequantisierung (huffman.c)
- * ========================================================================= */
-typedef struct {
-    uint8_t scalefac_l[2][2][22];    /* [gr][ch][sfb 0..21] Long-Block Scalefactors */
-    uint8_t scalefac_s[2][2][13][3]; /* [gr][ch][sfb 0..12][window 0..2] Short-Blocks */
-    int32_t pow43_lut[8208];         /* Vorberechnetes x^(4/3) in 16.16 Fixed-Point */
-    int32_t gain_lut[512];           /* Vorberechnetes 2^(-gain/4) in 16.16 Fixed-Point */
-} Mp3HuffmanState;
-
-/* huffman.c */
-void mp3_init_dequant_tables(Mp3HuffmanState *hs);
-void mp3_decode_granule(const uint8_t        *bitstream,
-                        uint32_t             *bit_pos,
-                        const Mp3FrameHeader *hdr,
-                        const Mp3SideInfo    *si,
-                        Mp3HuffmanState      *hs,
-                        int                   gr,
-                        int                   ch,
-                        int32_t               freq_out[32][18]);
+void resample_16bit_mono(const int32_t *src, int16_t *dst,
+                         int count_minus_1, uint32_t step);
+void resample_16bit_stereo(const int32_t *src_l, const int32_t *src_r,
+                           int16_t *dst, int count_minus_1, uint32_t step);
 
 
 #endif /* PLAYER_H */

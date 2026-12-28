@@ -1,4 +1,4 @@
-# Atari TT030 / 68k Real-Time MP3 Player (atarimp3 v1.2.0)
+# Atari 68k Real-Time MP3 Player (TT030 / Falcon / STE / Milan) (atarimp3 v1.2.1)
 
 A lightweight, hardware-tailored MPEG-1/2 Layer III (MP3) audio player for the Atari TT030 (32 MHz 68030) and accelerated Motorola 68k machines (68020 STE boosters, 50 MHz 68030, 68040, 68060, CT60, Hatari). Available as both a fast console tool (atarimp3.ttp) and a native GEM desktop application (atarimp3.prg).
 
@@ -26,10 +26,11 @@ Unlike general-purpose players that calculate all 32 frequency subbands and full
   - Sub-sample **linear interpolation** for clean sample-rate conversion (`22.05 / 24 kHz` → `12.517 / 25.033 kHz`).
   - **2-tap TPDF dithering** (Triangular Probability Density Function) with anti-phase stereo noise shaping to maximize dynamic range on 8-bit DMA hardware.
   - Hardware `muls.l` 32×32→64-bit fixed-point math (`FPM_68K`) and 68030 instruction/data cache burst mode activation.
+  - Dual Audio Backend (8-Bit STE/TT DMA & 16-Bit Falcon/GSXB XBIOS): Automatically detects the host sound hardware via the _SND cookie — using direct 8-bit DMA (12.517 / 25.033 kHz with 2-tap TPDF dithering) on STE/TT030 and native 16-bit stereo XBIOS sound (24.585 / 49.170 kHz via Locksnd/Buffoper/Buffptr) on Falcon 030, CT60, Milan (GSXB), Hades, and ARAnyM.
 - **ID3v2 & ID3v1 Metadata Support:** Parses UTF-8, UTF-16 (LE/BE), and ISO-8859-1 tags, maps European umlauts/accents (`ä, ö, ü, ß, é, ...`) to the native Atari ST character set, and safely skips large embedded album art (`APIC`).
 - **Playlist & Wildcard Support:** Supports single files, multiple files, shell globbing (`*.mp3`), native TOS wildcards (`D:\MUSIC\*.MP3`), and `.m3u` playlists (with shuffle `-s` and loop `-l`).
 - **Stream Validation:** Verifies valid MPEG Layer III sync headers before playback to skip non-MP3 files cleanly.
-- 1.5 dB DAC-Headroom to reduce clippiing
+- 1.5 dB DAC-Headroom to reduce clipping
 
 ---
 
@@ -59,6 +60,8 @@ Unlike general-purpose players that calculate all 32 frequency subbands and full
 - **68040 / 68060 Accelerators (Falcon CT60 / CT60e, Milan, Hades, Afterburner040):**
   - Leaves the `68040`/`68060` `CACR` configuration intact (preserving superscalar dispatch, branch cache, and copyback settings) and uses `cpusha dc` for DMA cache coherency.
   - Note on `68060`: The `68060` executes 64-bit `muls.l Dh:Dl` via the standard Motorola Integer Support Package (ISP) trap handler included in CT60 TOS/FreeMiNT. Because of the 68060's high clock speed (66–100 MHz), real-time playback in **25.033 kHz True Stereo (`SB:14`)** runs effortlessly with massive CPU headroom. *(For maximum native 68060 efficiency without ISP traps, a dedicated `-m68060` build can compile `libmad` with `FPM_64BIT` instead of `FPM_68K`.)*
+- **Atari Falcon 030 / CT60 / Milan (GSXB) / Hades (_SND Bit 5):**
+  - Automatically switches to the 16-bit stereo XBIOS sound driver (49.170 kHz / 24.585 kHz) using dedicated 68030 assembly 16-bit linear interpolation (resample_16bit_stereo / resample_16bit_mono) and cleanly releases the sound lock (Unlocksnd) on exit.
 
 ---
 
@@ -141,8 +144,8 @@ This produces `atarimp3.ttp` with TT-RAM flags (`-mprg-flags=0x07`) so both prog
 
 - `main.c` — Console frontend (atarimp3.ttp)
 - `gem_main.c` — GEM window frontend (atarimp3.prg), built-in OBJECT trees, fsel_exinput loader, and VA_START handler
-- `dma_audio.c` — Atari TT/STE DMA sound hardware driver (`0xFFFF8900` registers, lock-free ring polling)
-- `dither.s` — Hand-optimized 68030 assembly linear resampler and 2-tap TPDF ditherer (mono & stereo)
+- `dma_audio.c` — Dual audio backend supporting Atari STE/TT 8-bit DMA (0xFFFF8900) and Falcon/GSXB 16-bit XBIOS sound (_SND cookie auto-detection)
+- `dither.s` — Hand-optimized 68030 assembly linear resampler with 2-tap TPDF dithering (8-bit DMA) and direct 16-bit PCM output (Falcon/GSXB)
 - `cache.c` — Host CPU detection (`_CPU` cookie) and 68020/68030/68040/68060 cache & DMA coherency helpers
 - `id3.c` / `id3.h` — ID3v2 (UTF-8/UTF-16/Latin-1) & ID3v1 parser with Atari ST character mapping
 - `playlist.c` / `playlist.h` — `.m3u` parser, TOS wildcard expander (`Fsfirst`/`Fsnext`), and Fisher-Yates shuffle

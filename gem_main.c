@@ -66,7 +66,7 @@ static char buf_time[64];
 static char buf_tech[64];
 
 static char lbl_play[12] = "Pause";
-static char lbl_rate[12] = "25.0k";
+static char lbl_rate[12] = "";
 static char lbl_stereo[12] = "Stereo";
 static char lbl_shuf[12] = "Shuf";
 static char lbl_loop[12] = "Loop";
@@ -131,7 +131,8 @@ static void ui_build_tree(void)
     ui_tree[OBJ_ROOT].ob_width = w;
     ui_tree[OBJ_ROOT].ob_height = h;
 
-    sprintf(buf_title, "Atari TT030 / 68k MP3 Player v%s", PLAYER_VERSION);
+    snprintf(buf_title, sizeof(buf_title), "Atari 68k MP3 v%s [%s]",
+             PLAYER_VERSION, get_machine_name());
     init_ted(&ted_title, buf_title, 63, IBM, TE_LEFT);
     init_ted(&ted_track, buf_track, 63, SMALL, TE_LEFT);
     init_ted(&ted_artist, buf_artist, 63, IBM, TE_LEFT);
@@ -446,15 +447,20 @@ static void ui_sync_and_redraw(int full_redraw)
         unsigned int bw_dec = (unsigned int)((bw_hz % 1000UL) / 100UL);
         const char *ch_str = (st->stereo_mode && st->orig_mode != MAD_MODE_SINGLE_CHANNEL) ? "Stereo" : "Mono";
 
+        uint32_t out_hz    = audio_get_output_hz(st->is_25khz);
+        unsigned int r_int = (unsigned int)(out_hz / 1000UL);
+        unsigned int r_dec = (unsigned int)(((out_hz % 1000UL) + 50UL) / 100UL);
+
         char tech_tmp[64];
-        snprintf(tech_tmp, sizeof(tech_tmp), "%lu kbps | %s | %s | SB:%u (%u.%uk) | %ld/%ld ms",
-                 st->bitrate_kbps, st->is_25khz ? "25.0 kHz" : "12.5 kHz",
+        snprintf(tech_tmp, sizeof(tech_tmp), "%lu kbps | %u.%u kHz%s | %s | SB:%u (%u.%uk) | %ld/%ld ms",
+                 st->bitrate_kbps, r_int, r_dec,
+                 audio_is_16bit_xbios() ? " 16b" : "(8b)",
                  ch_str, st->subbands, bw_int, bw_dec,
                  st->last_buf_ms, st->realtime_limit_ms);
         snprintf(buf_tech, sizeof(buf_tech), "%-58s", tech_tmp);
 
-        strcpy(lbl_play, st->paused ? "Resume" : "Pause");
-        strcpy(lbl_rate, st->is_25khz ? "25.0k" : "12.5k");
+        strcpy(lbl_play,   st->paused ? "Resume" : "Pause");
+        snprintf(lbl_rate, sizeof(lbl_rate), "%u.%uk", r_int, r_dec);
         strcpy(lbl_stereo, st->stereo_mode ? "Stereo" : "Mono");
     }
 
@@ -856,7 +862,7 @@ int main(int argc, char *argv[])
         appl_exit();
         return 1;
     }
-    wind_set_str(win_hdl, WF_NAME, " Atari TT030 / 68k MP3 ");
+    wind_set_str(win_hdl, WF_NAME, " Atari 68k MP3 ");
     wind_open_grect(win_hdl, &outer);
     wind_get_grect(win_hdl, WF_WORKXYWH, &win_work);
     ui_tree[OBJ_ROOT].ob_x = win_work.g_x;

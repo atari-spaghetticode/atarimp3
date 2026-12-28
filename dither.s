@@ -232,3 +232,127 @@ _resample_and_dither_stereo:
         move.l  %d6, (%a2)
         movem.l (%sp)+, %d2-%d7/%a2-%a6
         rts
+        
+        .globl  _resample_16bit_mono
+        .globl  _resample_16bit_stereo
+
+| void resample_16bit_mono(const mad_fixed_t *src, int16_t *dst, int count_minus_1, uint32_t step)
+_resample_16bit_mono:
+        movem.l %d2-%d7/%a2, -(%sp)
+        movea.l 32(%sp), %a0            | src
+        movea.l 36(%sp), %a1            | dst (16-Bit Stereo-Paare L/R)
+        move.l  40(%sp), %d7            | count_minus_1
+        move.l  44(%sp), %d6            | step (16.16)
+        moveq   #0, %d5                 | phase = 0
+        move.l  #32767, %d3
+        move.l  #-32768, %d4
+
+.r16m_loop:
+        move.l  %d5, %d0
+        swap    %d0
+        andi.l  #0xFFFF, %d0
+        lsl.l   #2, %d0
+        move.l  (%a0, %d0.l), %d1       | s0
+        move.l  4(%a0, %d0.l), %d2      | s1
+
+        sub.l   %d1, %d2                | s1 - s0
+        asr.l   #8, %d2
+        move.w  %d5, %d0                | frac (0..65535)
+        muls.l  %d0, %d2
+        asr.l   #8, %d2
+        add.l   %d2, %d1                | interpoliertes 28-Bit-Sample
+
+        asr.l   #8, %d1
+        asr.l   #5, %d1                 | 28-Bit -> 16-Bit (-32768..+32767)
+
+        cmp.l   %d3, %d1
+        ble.s   .r16m_chk_min
+        move.l  %d3, %d1
+        bra.s   .r16m_store
+.r16m_chk_min:
+        cmp.l   %d4, %d1
+        bge.s   .r16m_store
+        move.l  %d4, %d1
+.r16m_store:
+        move.w  %d1, (%a1)+             | Links
+        move.w  %d1, (%a1)+             | Rechts
+        add.l   %d6, %d5
+        dbra    %d7, .r16m_loop
+
+        movem.l (%sp)+, %d2-%d7/%a2
+        rts
+
+| void resample_16bit_stereo(const mad_fixed_t *src_l, const mad_fixed_t *src_r,
+|                            int16_t *dst, int count_minus_1, uint32_t step)
+_resample_16bit_stereo:
+        movem.l %d2-%d7/%a2, -(%sp)
+        movea.l 32(%sp), %a0            | src_l
+        movea.l 36(%sp), %a2            | src_r
+        movea.l 40(%sp), %a1            | dst (16-Bit Stereo-Paare L/R)
+        move.l  44(%sp), %d7            | count_minus_1
+        move.l  48(%sp), %d6            | step (16.16)
+        moveq   #0, %d5                 | phase = 0
+        move.l  #32767, %d3
+        move.l  #-32768, %d4
+
+.r16s_loop:
+        move.l  %d5, %d0
+        swap    %d0
+        andi.l  #0xFFFF, %d0
+        lsl.l   #2, %d0                 | Byte-Offset in src_l / src_r
+
+        | --- Linker Kanal ---
+        move.l  (%a0, %d0.l), %d1
+        move.l  4(%a0, %d0.l), %d2
+        sub.l   %d1, %d2
+        asr.l   #8, %d2
+        moveq   #0, %d0
+        move.w  %d5, %d0
+        muls.l  %d0, %d2
+        asr.l   #8, %d2
+        add.l   %d2, %d1
+        asr.l   #8, %d1
+        asr.l   #5, %d1
+        cmp.l   %d3, %d1
+        ble.s   .r16s_l_min
+        move.l  %d3, %d1
+        bra.s   .r16s_l_ok
+.r16s_l_min:
+        cmp.l   %d4, %d1
+        bge.s   .r16s_l_ok
+        move.l  %d4, %d1
+.r16s_l_ok:
+        move.w  %d1, (%a1)+
+
+        | --- Rechter Kanal ---
+        move.l  %d5, %d0
+        swap    %d0
+        andi.l  #0xFFFF, %d0
+        lsl.l   #2, %d0
+        move.l  (%a2, %d0.l), %d1
+        move.l  4(%a2, %d0.l), %d2
+        sub.l   %d1, %d2
+        asr.l   #8, %d2
+        moveq   #0, %d0
+        move.w  %d5, %d0
+        muls.l  %d0, %d2
+        asr.l   #8, %d2
+        add.l   %d2, %d1
+        asr.l   #8, %d1
+        asr.l   #5, %d1
+        cmp.l   %d3, %d1
+        ble.s   .r16s_r_min
+        move.l  %d3, %d1
+        bra.s   .r16s_r_ok
+.r16s_r_min:
+        cmp.l   %d4, %d1
+        bge.s   .r16s_r_ok
+        move.l  %d4, %d1
+.r16s_r_ok:
+        move.w  %d1, (%a1)+
+
+        add.l   %d6, %d5
+        dbra    %d7, .r16s_loop
+
+        movem.l (%sp)+, %d2-%d7/%a2
+        rts

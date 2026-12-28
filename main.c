@@ -12,9 +12,9 @@ long _stksize = 32768L;
 static void print_usage(void)
 {
     (void)Cconws("\033E");
-    (void)Cconws("==============================================================\r\n");
-    (void)Cconws("  Atari TT030 / 68k Real-Time MP3 Player v" PLAYER_VERSION " (" PLAYER_BUILD ")\r\n");
-    (void)Cconws("==============================================================\r\n\r\n");
+    (void)Cconws("==============================================================================\r\n");
+    (void)Cconws(" Atari 68k Real-Time MP3 Player (TT030/Falcon/STE/Milan) v" PLAYER_VERSION " (" PLAYER_BUILD ")\r\n");
+    (void)Cconws("==============================================================================\r\n\r\n");
     (void)Cconws("Usage:   atarimp3.ttp [options] <file.mp3 | *.mp3 | list.m3u>\r\n\r\n");
     (void)Cconws("Options:\r\n");
     (void)Cconws("  -s          Shuffle playlist order\r\n");
@@ -49,16 +49,23 @@ static void print_status_line(const Mp3Status *st)
     unsigned int tot_mins = st->total_sec / 60U;
     unsigned int tot_secs = st->total_sec % 60U;
 
-    const char *rate_str = st->is_25khz ? "25.0k" : "12.5k";
     const char *ch_str   = (st->stereo_mode && st->orig_mode != MAD_MODE_SINGLE_CHANNEL) ? "ST" : "MO";
 
     unsigned long bw_hz  = ((unsigned long)st->sample_rate / 2UL) * st->subbands / 32UL;
     unsigned int  bw_int = (unsigned int)(bw_hz / 1000UL);
     unsigned int  bw_dec = (unsigned int)((bw_hz % 1000UL) / 100UL);
 
+    uint32_t out_hz    = audio_get_output_hz(st->is_25khz);
+    unsigned int r_int = (unsigned int)(out_hz / 1000UL);
+    unsigned int r_dec = (unsigned int)(((out_hz % 1000UL) + 50UL) / 100UL);
+    char rate_str[12];
+    sprintf(rate_str, "%u.%uk", r_int, r_dec);
+
+    const char *bits_str = audio_is_16bit_xbios() ? "16b" : "8b";
+
     char msg[96];
-    sprintf(msg, "\r%02u:%02u/%02u:%02u | %3luk | %s | %s | SB:%2u(%u.%uk) | %3ld/%3ldms ",
-            mins, secs, tot_mins, tot_secs, st->bitrate_kbps, rate_str, ch_str,
+    sprintf(msg, "\r%02u:%02u/%02u:%02u | %3luk | %s %s | %s | SB:%2u(%u.%uk) | %3ld/%3ldms ",
+            mins, secs, tot_mins, tot_secs, st->bitrate_kbps, rate_str, bits_str, ch_str,
             st->subbands, bw_int, bw_dec, st->last_buf_ms, st->realtime_limit_ms);
     (void)Cconws(msg);
 }
@@ -106,9 +113,9 @@ int main(int argc, char *argv[])
         const char *filename = pl->paths[pl->current];
 
         (void)Cconws("\033E");
-        char hdr_msg[340];
-        sprintf(hdr_msg, "Atari TT030 / 68k Real-Time MP3 Player v%s (%s)%s%s\r\nTrack %d/%d: %s\r\n",
-                PLAYER_VERSION, PLAYER_BUILD,
+        char hdr_msg[360];
+        sprintf(hdr_msg, "Atari 68k Real-Time MP3 Player v%s (%s) [%s]%s%s\r\nTrack %d/%d: %s\r\n",
+                PLAYER_VERSION, PLAYER_BUILD, get_machine_name(),
                 pl->shuffle ? " [SHUFFLE]" : "",
                 pl->loop    ? " [LOOP]"    : "",
                 pl->current + 1, pl->count, filename);
@@ -156,11 +163,16 @@ int main(int argc, char *argv[])
         unsigned int  bw_khz_int   = (unsigned int)(bw_hz / 1000UL);
         unsigned int  bw_khz_dec   = (unsigned int)((bw_hz % 1000UL) / 100UL);
 
+        uint32_t out_hz    = audio_get_output_hz(st->is_25khz);
+        unsigned int r_int = (unsigned int)(out_hz / 1000UL);
+        unsigned int r_dec = (unsigned int)(((out_hz % 1000UL) + 50UL) / 100UL);
+
         char info_msg[128];
-        sprintf(info_msg, "Format: %s (%lu kbit/s, %u.%u kHz) -> Start: %s %s\r\n",
+        sprintf(info_msg, "Format: %s (%lu kbit/s, %u.%u kHz) -> Start: %s %u.%u kHz%s\r\n",
                 mode_str, st->bitrate_kbps, orig_khz_int, orig_khz_dec,
                 st->stereo_mode ? "Stereo" : "Mono",
-                st->is_25khz ? "25.0 kHz" : "12.5 kHz");
+                r_int, r_dec,
+                audio_is_16bit_xbios() ? " (16-bit)" : "");
         (void)Cconws(info_msg);
 
         sprintf(info_msg, "Start-Subbands: %u/32 (%u/576 lines, ~%u.%u kHz bandwidth)\r\n",

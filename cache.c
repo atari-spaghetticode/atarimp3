@@ -95,3 +95,53 @@ void sync_dma_buffer(void)
         Supexec(sup_flush_dcache_040_060);
     }
 }
+
+const char *get_machine_name(void)
+{
+    static char mch_name[24] = "";
+    if (mch_name[0] != '\0')
+        return mch_name;
+
+    long mch = 0;
+    long cpu = 0;
+    long ct60 = 0;
+    (void)Getcookie(0x5F4D4348L, &mch);  /* _MCH */
+    (void)Getcookie(0x5F435055L, &cpu);  /* _CPU */
+    int has_ct60 = (Getcookie(0x43543630L, &ct60) == 0); /* CT60 */
+
+    uint16_t hi = (uint16_t)((uint32_t)mch >> 16);
+    uint16_t lo = (uint16_t)((uint32_t)mch & 0xFFFFU);
+
+    switch (hi)
+    {
+    case 0:
+        strcpy(mch_name, "Atari ST");
+        break;
+    case 1:
+        strcpy(mch_name, (lo == 0x0010U) ? "Atari Mega STE" : "Atari STE");
+        break;
+    case 2:
+        strcpy(mch_name, "Atari TT030");
+        break;
+    case 3:
+        if (has_ct60 || cpu >= 60)
+            strcpy(mch_name, "Falcon CT60");
+        else if (cpu >= 40)
+            strcpy(mch_name, "Falcon 040");
+        else
+            strcpy(mch_name, "Atari Falcon");
+        break;
+    case 4:
+        strcpy(mch_name, "Milan");
+        break;
+    case 5:
+        strcpy(mch_name, "Hades");
+        break;
+    default:
+        strcpy(mch_name, "Atari 68k");
+        break;
+    }
+
+    return mch_name;
+}
+

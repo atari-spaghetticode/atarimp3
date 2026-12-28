@@ -215,46 +215,68 @@ static int decode_next_mp3_frame(uint8_t *dst_dma)
     if (in_samples <= 0 || in_rate == 0)
         return 0;
 
-    uint32_t target_hz = status.is_25khz ? 25033UL : 12517UL;
+    uint32_t target_hz = audio_get_output_hz(status.is_25khz);
     int out_pairs = (int)(((uint32_t)in_samples * target_hz + (in_rate / 2UL)) / in_rate);
     if (out_pairs < 2)
         return 0;
 
     uint32_t step = (((uint32_t)in_samples - 1UL) << 16) / (uint32_t)out_pairs;
 
-    if (mad_stereo_mode && dec->synth.pcm.channels == 2)
+    if (audio_is_16bit_xbios())
     {
-        resample_and_dither_stereo(dec->synth.pcm.samples[0],
-                                   dec->synth.pcm.samples[1],
-                                   dst_dma,
-                                   out_pairs - 1,
-                                   step,
-                                   &dec->dither_seed);
+        if (mad_stereo_mode && dec->synth.pcm.channels == 2)
+        {
+            resample_16bit_stereo(dec->synth.pcm.samples[0],
+                                  dec->synth.pcm.samples[1],
+                                  (int16_t *)dst_dma,
+                                  out_pairs - 1,
+                                  step);
+        }
+        else
+        {
+            resample_16bit_mono(dec->synth.pcm.samples[0],
+                                (int16_t *)dst_dma,
+                                out_pairs - 1,
+                                step);
+        }
+        return out_pairs * 2;
     }
     else
     {
-        resample_and_dither_mono(dec->synth.pcm.samples[0],
-                                 dst_dma,
-                                 out_pairs - 1,
-                                 step,
-                                 &dec->dither_seed);
+        if (mad_stereo_mode && dec->synth.pcm.channels == 2)
+        {
+            resample_and_dither_stereo(dec->synth.pcm.samples[0],
+                                       dec->synth.pcm.samples[1],
+                                       dst_dma,
+                                       out_pairs - 1,
+                                       step,
+                                       &dec->dither_seed);
+        }
+        else
+        {
+            resample_and_dither_mono(dec->synth.pcm.samples[0],
+                                     dst_dma,
+                                     out_pairs - 1,
+                                     step,
+                                     &dec->dither_seed);
+        }
+        return out_pairs;
     }
-
-    return out_pairs;
 }
 
 static uint32_t fill_dma_buffer_exact(uint8_t *dst_dma, int *frames_decoded, int *eof_flag)
 {
-    uint32_t written = 0;
-    int frames = 0;
-    uint32_t target_hz = status.is_25khz ? 25033UL : 12517UL;
-    uint32_t max_buf_bytes = status.is_25khz ? (DMA_BUF_BYTES * 2UL) : DMA_BUF_BYTES;
+    uint32_t written        = 0;
+    int      frames         = 0;
+    uint32_t target_hz      = audio_get_output_hz(status.is_25khz);
+    uint32_t bytes_per_pair = audio_is_16bit_xbios() ? 4UL : 2UL;
+    uint32_t max_buf_bytes  = status.is_25khz ? (DMA_BUF_BYTES * 2UL) : DMA_BUF_BYTES;
 
     while (1)
     {
-        uint32_t in_len = (dec->synth.pcm.length > 0) ? (uint32_t)dec->synth.pcm.length : 576UL;
-        uint32_t in_rate = (dec->synth.pcm.samplerate > 0) ? dec->synth.pcm.samplerate : 22050UL;
-        uint32_t est_bytes = (((in_len * target_hz + (in_rate / 2UL)) / in_rate)) * 2UL;
+        uint32_t in_len    = (dec->synth.pcm.length > 0) ? (uint32_t)dec->synth.pcm.length : 576UL;
+        uint32_t in_rate   = (dec->synth.pcm.samplerate > 0) ? dec->synth.pcm.samplerate : 22050UL;
+        uint32_t est_bytes = (((in_len * target_hz + (in_rate / 2UL)) / in_rate)) * bytes_per_pair;
 
         if (written + est_bytes > max_buf_bytes)
             break;
@@ -278,25 +300,26 @@ static uint32_t fill_dma_buffer_exact(uint8_t *dst_dma, int *frames_decoded, int
     return written;
 }
 
+
 int mp3_engine_init(void)
 {
     boost_mint_priority();
     setup_cpu_caches();
+    audio_init_hardware();
 
     memset(&rb, 0, sizeof(rb));
     memset(&status, 0, sizeof(status));
 
     st_dma_mem = (uint8_t *)Mxalloc(DMA_BUF_BYTES * 4, MX_STRAM | 0x20);
-    rb.data = (uint8_t *)Mxalloc(RINGBUF_SIZE + 4, MX_PREFTTRAM);
-    dec = (Mp3DecoderState *)Mxalloc(sizeof(Mp3DecoderState), MX_PREFTTRAM);
+    rb.data    = (uint8_t *)Mxalloc(RINGBUF_SIZE + 4, MX_PREFTTRAM);
+    dec        = (Mp3DecoderState *)Mxalloc(sizeof(Mp3DecoderState), MX_PREFTTRAM);
 
     if (!st_dma_mem || !rb.data || !dec)
     {
         mp3_engine_shutdown();
         return 0;
     }
-
-    atexit(audio_stop);
+    atexit(audio_shutdown);
     return 1;
 }
 
@@ -351,12 +374,12 @@ int mp3_engine_open_track(Playlist *pl, int index)
 
     memset(&status, 0, sizeof(status));
     status.current_file = filename;
-    status.track_index = index;
-    status.track_count = pl->count;
+    status.track_index  = index;
+    status.track_count  = pl->count;
 
     rb.file_handle = (int16_t)fh;
-    rb.read_pos = 0;
-    rb.write_pos = 0;
+    rb.read_pos    = 0;
+    rb.write_pos   = 0;
     rb.eof_reached = 0;
 
     parse_id3_tags(rb.file_handle, &status.id3);
@@ -367,76 +390,100 @@ int mp3_engine_open_track(Playlist *pl, int index)
         (void)Fclose(rb.file_handle);
         return 0;
     }
+
     file_size = Fseek(0L, rb.file_handle, 2);
     (void)Fseek(audio_start_offset, rb.file_handle, 0);
+
     memset(dec, 0, sizeof(Mp3DecoderState));
     dec->dither_seed = 0x12345678UL;
+
     mad_stream_init(&dec->stream);
     mad_frame_init(&dec->frame);
     mad_synth_init(&dec->synth);
     mad_stream_options(&dec->stream, MAD_OPTION_HALFSAMPLERATE);
+
     memset(st_dma_mem, 0, DMA_BUF_BYTES * 4);
-    /* === PHASE 1: AUTO-KALIBRIERUNG (25/12.5 kHz + Auto-Stereo) === */
+
+    int      is_16bit = audio_is_16bit_xbios();
+    uint32_t bpf      = is_16bit ? 4UL : 2UL;
+    uint32_t high_hz  = audio_get_output_hz(1);
+    uint32_t low_hz   = audio_get_output_hz(0);
+
+    /* === PHASE 1: AUTO-KALIBRIERUNG (High/Low Rate + Auto-Stereo) === */
     status.is_25khz = 1;
     audio_set_25khz(1);
-    mad_stereo_mode = 1;
+    mad_stereo_mode  = 1;
     mad_max_subbands = 14;
+
     actual_buf_bytes = fill_dma_buffer_exact(st_dma_mem, NULL, NULL);
     if (actual_buf_bytes < 600UL)
         actual_buf_bytes = DMA_BUF_BYTES * 2UL;
+
     int has_two_channels = (status.orig_mode != MAD_MODE_SINGLE_CHANNEL);
     if (!has_two_channels)
         mad_stereo_mode = 0;
-    long realtime_limit_ms = (long)(((actual_buf_bytes / 2UL) * 1000UL) / 25033UL);
-    long safe_limit_ms = realtime_limit_ms - 25L;
-    int measured_frames = 0;
-    long total_ms = 0;
+
+    long realtime_limit_ms = (long)(((actual_buf_bytes / bpf) * 1000UL) / high_hz);
+    long safe_limit_ms     = realtime_limit_ms - 25L;
+    int  measured_frames   = 0;
+    long total_ms          = 0;
+
     while (1)
     {
         long t_start = Supexec(sup_get_hz200);
         fill_dma_buffer_exact(st_dma_mem, &measured_frames, NULL);
         long t_end = Supexec(sup_get_hz200);
         total_ms = (t_end - t_start) * 5;
+
         if (total_ms <= safe_limit_ms || mad_max_subbands <= 11)
             break;
         mad_max_subbands--;
     }
+
     if (total_ms > safe_limit_ms && mad_stereo_mode)
     {
-        mad_stereo_mode = 0;
+        mad_stereo_mode  = 0;
         mad_max_subbands = 14;
+
         while (1)
         {
             long t_start = Supexec(sup_get_hz200);
             fill_dma_buffer_exact(st_dma_mem, &measured_frames, NULL);
             long t_end = Supexec(sup_get_hz200);
             total_ms = (t_end - t_start) * 5;
+
             if (total_ms <= safe_limit_ms || mad_max_subbands <= 11)
                 break;
             mad_max_subbands--;
         }
     }
+
     if (total_ms > safe_limit_ms)
     {
         status.is_25khz = 0;
         audio_set_25khz(0);
-        mad_stereo_mode = 0;
+        mad_stereo_mode  = 0;
         mad_max_subbands = (status.sample_rate >= 48000U) ? 6 : 8;
+
         actual_buf_bytes = fill_dma_buffer_exact(st_dma_mem, NULL, NULL);
         if (actual_buf_bytes < 600UL)
             actual_buf_bytes = DMA_BUF_BYTES;
-        realtime_limit_ms = (long)(((actual_buf_bytes / 2UL) * 1000UL) / 12517UL);
-        safe_limit_ms = realtime_limit_ms - 15L;
+
+        realtime_limit_ms = (long)(((actual_buf_bytes / bpf) * 1000UL) / low_hz);
+        safe_limit_ms     = realtime_limit_ms - 15L;
+
         while (1)
         {
             long t_start = Supexec(sup_get_hz200);
             fill_dma_buffer_exact(st_dma_mem, &measured_frames, NULL);
             long t_end = Supexec(sup_get_hz200);
             total_ms = (t_end - t_start) * 5;
+
             if (total_ms <= safe_limit_ms || mad_max_subbands <= 5)
                 break;
             mad_max_subbands--;
         }
+
         if (has_two_channels && total_ms + 110L <= safe_limit_ms && mad_max_subbands >= 6)
         {
             mad_stereo_mode = 1;
@@ -444,43 +491,54 @@ int mp3_engine_open_track(Playlist *pl, int index)
             fill_dma_buffer_exact(st_dma_mem, &measured_frames, NULL);
             long t_end = Supexec(sup_get_hz200);
             total_ms = (t_end - t_start) * 5;
+
             if (total_ms > safe_limit_ms)
                 mad_stereo_mode = 0;
         }
     }
+
     status.realtime_limit_ms = realtime_limit_ms;
-    status.last_buf_ms = total_ms;
-    status.measured_frames = measured_frames;
-    status.per_frame_us = (measured_frames > 0) ? ((total_ms * 1000L) / measured_frames) : 0;
-    status.stereo_mode = (int)mad_stereo_mode;
-    status.subbands = mad_max_subbands;
+    status.last_buf_ms       = total_ms;
+    status.measured_frames   = measured_frames;
+    status.per_frame_us      = (measured_frames > 0) ? ((total_ms * 1000L) / measured_frames) : 0;
+    status.stereo_mode       = (int)mad_stereo_mode;
+    status.subbands          = mad_max_subbands;
+
     /* === PHASE 2: ZURÜCK AUF LIEDANFANG & VORPUFFERN === */
     mad_synth_finish(&dec->synth);
     mad_frame_finish(&dec->frame);
     mad_stream_finish(&dec->stream);
+
     memset(dec, 0, sizeof(Mp3DecoderState));
     dec->dither_seed = 0x12345678UL;
+
     mad_stream_init(&dec->stream);
     mad_frame_init(&dec->frame);
     mad_synth_init(&dec->synth);
     mad_stream_options(&dec->stream, MAD_OPTION_HALFSAMPLERATE);
-    rb.read_pos = 0;
-    rb.write_pos = 0;
+
+    rb.read_pos    = 0;
+    rb.write_pos   = 0;
     rb.eof_reached = 0;
     (void)Fseek(audio_start_offset, rb.file_handle, 0);
+
     buf_a = st_dma_mem;
     buf_b = st_dma_mem + actual_buf_bytes;
+
     memset(st_dma_mem, 0, DMA_BUF_BYTES * 4);
     fill_dma_buffer_exact(buf_a, NULL, NULL);
     fill_dma_buffer_exact(buf_b, NULL, NULL);
+
     long audio_bytes = (file_size > audio_start_offset) ? (file_size - audio_start_offset) : 0;
     unsigned long avg_bps = dec->frame.header.bitrate / 8UL;
     status.total_sec = (avg_bps > 0) ? (unsigned int)((unsigned long)audio_bytes / avg_bps) : 0;
     status.elapsed_sec = 0;
     last_shown_sec = -1;
+
     status.track_open = 1;
-    status.playing = 1;
-    status.paused = 0;
+    status.playing    = 1;
+    status.paused     = 0;
+
     audio_start(buf_a, buf_b, actual_buf_bytes);
     return 1;
 }
@@ -570,30 +628,41 @@ void mp3_engine_set_subbands(unsigned int sb)
         mad_synth_mute(&dec->synth);
     }
 }
+
 void mp3_engine_toggle_rate(void)
 {
     if (!status.track_open)
         return;
+
     status.is_25khz = !status.is_25khz;
     if (!status.paused)
         audio_stop();
+
     audio_set_25khz(status.is_25khz);
+
     if (status.is_25khz && mad_max_subbands < 14)
         mad_max_subbands = 14;
     else if (!status.is_25khz && mad_max_subbands > 9)
         mad_max_subbands = 9;
+
     status.subbands = mad_max_subbands;
+
     memset(st_dma_mem, 0, DMA_BUF_BYTES * 4);
     actual_buf_bytes = fill_dma_buffer_exact(buf_a, NULL, NULL);
     if (actual_buf_bytes < 600UL)
         actual_buf_bytes = status.is_25khz ? (DMA_BUF_BYTES * 2UL) : DMA_BUF_BYTES;
+
     buf_b = st_dma_mem + actual_buf_bytes;
     fill_dma_buffer_exact(buf_b, NULL, NULL);
-    uint32_t cur_hz = status.is_25khz ? 25033UL : 12517UL;
-    status.realtime_limit_ms = (long)(((actual_buf_bytes / 2UL) * 1000UL) / cur_hz);
+
+    uint32_t cur_hz = audio_get_output_hz(status.is_25khz);
+    uint32_t bpf    = audio_is_16bit_xbios() ? 4UL : 2UL;
+    status.realtime_limit_ms = (long)(((actual_buf_bytes / bpf) * 1000UL) / cur_hz);
+
     if (!status.paused)
         audio_start(buf_a, buf_b, actual_buf_bytes);
 }
+
 void mp3_engine_toggle_stereo(void)
 {
     mad_stereo_mode = !mad_stereo_mode;

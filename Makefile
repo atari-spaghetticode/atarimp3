@@ -1,6 +1,6 @@
 CC      = m68k-atari-mint-gcc
 STRIP   = m68k-atari-mint-strip
-VERSION = 1.2.0
+VERSION = 1.2.1
 ZIPNAME = atarimp3_v$(VERSION).zip
 TARGET_TTP = atarimp3.ttp
 TARGET_PRG = atarimp3.prg
