@@ -270,3 +270,87 @@ void playlist_add_commandline(Playlist *pl, const char *cmdline)
         playlist_add_single_arg(pl, token);
     }
 }
+void playlist_append_path(Playlist *pl, const char *path)
+{
+    if (!pl || !path || path[0] == '\0')
+        return;
+    playlist_add_single_arg(pl, path);
+}
+
+void playlist_remove(Playlist *pl, int index)
+{
+    if (!pl || index < 0 || index >= pl->count)
+        return;
+
+    for (int i = index; i < pl->count - 1; ++i)
+    {
+        memcpy(pl->paths[i],  pl->paths[i + 1],  MAX_PATH_LEN);
+        memcpy(pl->labels[i], pl->labels[i + 1], MAX_LABEL_LEN);
+    }
+    pl->count--;
+
+    if (pl->count <= 0)
+    {
+        pl->count   = 0;
+        pl->current = 0;
+    }
+    else if (index < pl->current || pl->current >= pl->count)
+    {
+        if (pl->current > 0)
+            pl->current--;
+    }
+}
+
+int playlist_move(Playlist *pl, int index, int delta)
+{
+    if (!pl)
+        return index;
+
+    int target = index + delta;
+    if (index < 0 || index >= pl->count || target < 0 || target >= pl->count)
+        return index;
+
+    char tmp_path[MAX_PATH_LEN];
+    char tmp_lbl[MAX_LABEL_LEN];
+
+    memcpy(tmp_path, pl->paths[index], MAX_PATH_LEN);
+    memcpy(pl->paths[index], pl->paths[target], MAX_PATH_LEN);
+    memcpy(pl->paths[target], tmp_path, MAX_PATH_LEN);
+
+    memcpy(tmp_lbl, pl->labels[index], MAX_LABEL_LEN);
+    memcpy(pl->labels[index], pl->labels[target], MAX_LABEL_LEN);
+    memcpy(pl->labels[target], tmp_lbl, MAX_LABEL_LEN);
+
+    if (pl->current == index)
+        pl->current = target;
+    else if (pl->current == target)
+        pl->current = index;
+
+    return target;
+}
+
+int playlist_save_m3u(const Playlist *pl, const char *filepath)
+{
+    if (!pl || !filepath || filepath[0] == '\0')
+        return 0;
+
+    long fh = Fcreate(filepath, 0);
+    if (fh < 0)
+        return 0;
+
+    const char *hdr = "#EXTM3U\r\n";
+    (void)Fwrite((int16_t)fh, (long)strlen(hdr), hdr);
+
+    char line[MAX_PATH_LEN + MAX_LABEL_LEN + 32];
+    for (int i = 0; i < pl->count; ++i)
+    {
+        int len = snprintf(line, sizeof(line), "#EXTINF:-1,%s\r\n%s\r\n",
+                           pl->labels[i], pl->paths[i]);
+        if (len > 0)
+            (void)Fwrite((int16_t)fh, (long)len, line);
+    }
+
+    (void)Fclose((int16_t)fh);
+    return 1;
+}
+

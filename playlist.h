@@ -27,4 +27,9 @@ void playlist_shuffle(Playlist *pl);
 /* Zerlegt einen VA_START / Drag&Drop-String mit mehreren Dateien in die Playlist */
 void playlist_add_commandline(Playlist *pl, const char *cmdline);
 
+void playlist_append_path(Playlist *pl, const char *path);
+void playlist_remove(Playlist *pl, int index);
+int  playlist_move(Playlist *pl, int index, int delta);
+int  playlist_save_m3u(const Playlist *pl, const char *filepath);
+
 #endif /* PLAYLIST_H */

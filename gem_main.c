@@ -38,7 +38,7 @@ enum
 };
 
 /* --- Playlist-Fenster Objekte --- */
-#define PL_VISIBLE_ROWS 12
+#define PL_VISIBLE_ROWS 10
 
 enum
 {
@@ -47,6 +47,11 @@ enum
     PL_ROW_LAST = PL_ROW_FIRST + PL_VISIBLE_ROWS - 1,
     PL_BTN_UP,
     PL_BTN_DOWN,
+    PL_BTN_ADD,
+    PL_BTN_REM,
+    PL_BTN_MVUP,
+    PL_BTN_MVDN,
+    PL_BTN_SAVE,
     PL_OBJ_COUNT
 };
 
@@ -70,6 +75,7 @@ static char lbl_loop[12] = "Loop";
 static OBJECT pl_tree[PL_OBJ_COUNT];
 static char pl_row_text[PL_VISIBLE_ROWS][56];
 static int pl_scroll_top = 0;
+static int pl_selected = 0;
 
 static int16_t ap_id = -1;
 static int16_t win_hdl = -1;
@@ -210,11 +216,11 @@ static void pl_build_tree(void)
     int16_t list_w = 420;
     int16_t sb_w = 28;
     int16_t total_w = list_w + sb_w + 16;
-    int16_t total_h = PL_VISIBLE_ROWS * row_h + 12;
+    int16_t total_h = PL_VISIBLE_ROWS * row_h + 42;
 
     pl_tree[PL_ROOT].ob_next = -1;
     pl_tree[PL_ROOT].ob_head = PL_ROW_FIRST;
-    pl_tree[PL_ROOT].ob_tail = PL_BTN_DOWN;
+    pl_tree[PL_ROOT].ob_tail = PL_BTN_SAVE;
     pl_tree[PL_ROOT].ob_type = G_BOX;
     pl_tree[PL_ROOT].ob_flags = OF_NONE;
     pl_tree[PL_ROOT].ob_state = OS_NORMAL;
@@ -254,17 +260,46 @@ static void pl_build_tree(void)
     pl_tree[PL_BTN_UP].ob_width = sb_w;
     pl_tree[PL_BTN_UP].ob_height = half_h - 2;
 
-    pl_tree[PL_BTN_DOWN].ob_next = PL_ROOT;
+    pl_tree[PL_BTN_DOWN].ob_next = PL_BTN_ADD;
     pl_tree[PL_BTN_DOWN].ob_head = -1;
     pl_tree[PL_BTN_DOWN].ob_tail = -1;
     pl_tree[PL_BTN_DOWN].ob_type = G_BUTTON;
-    pl_tree[PL_BTN_DOWN].ob_flags = OF_SELECTABLE | OF_EXIT | OF_LASTOB;
+    pl_tree[PL_BTN_DOWN].ob_flags = OF_SELECTABLE | OF_EXIT;
     pl_tree[PL_BTN_DOWN].ob_state = OS_NORMAL;
     pl_tree[PL_BTN_DOWN].ob_spec.free_string = "\002"; /* Atari Pfeil runter */
     pl_tree[PL_BTN_DOWN].ob_x = 8 + list_w + 4;
     pl_tree[PL_BTN_DOWN].ob_y = 6 + half_h + 2;
     pl_tree[PL_BTN_DOWN].ob_width = sb_w;
     pl_tree[PL_BTN_DOWN].ob_height = half_h - 2;
+
+    int16_t bar_y = 6 + PL_VISIBLE_ROWS * row_h + 6;
+    struct
+    {
+        int idx;
+        char *label;
+        int16_t x, w;
+    } pl_btns[] = {
+        {PL_BTN_ADD, "+", 8, 48},
+        {PL_BTN_REM, "-", 62, 48},
+        {PL_BTN_MVUP, "Up", 124, 56},
+        {PL_BTN_MVDN, "Dn", 186, 56},
+        {PL_BTN_SAVE, "Save", 356, 72}};
+
+    for (int i = 0; i < 5; ++i)
+    {
+        int id = pl_btns[i].idx;
+        pl_tree[id].ob_next = (id == PL_BTN_SAVE) ? PL_ROOT : (id + 1);
+        pl_tree[id].ob_head = -1;
+        pl_tree[id].ob_tail = -1;
+        pl_tree[id].ob_type = G_BUTTON;
+        pl_tree[id].ob_flags = OF_SELECTABLE | OF_EXIT | ((id == PL_BTN_SAVE) ? OF_LASTOB : 0);
+        pl_tree[id].ob_state = OS_NORMAL;
+        pl_tree[id].ob_spec.free_string = pl_btns[i].label;
+        pl_tree[id].ob_x = pl_btns[i].x;
+        pl_tree[id].ob_y = bar_y;
+        pl_tree[id].ob_width = pl_btns[i].w;
+        pl_tree[id].ob_height = 24;
+    }
 }
 
 static void redraw_tree_window(int16_t hdl, OBJECT *tree, int16_t start_obj, const GRECT *clip)
@@ -314,13 +349,15 @@ static void pl_sync_and_redraw(int ensure_current_visible)
         if (idx < pl->count)
         {
             const char *display_name = pl->labels[idx];
-            int is_cur = (idx == pl->current);
+            int is_playing = (idx == pl->current);
+            int is_sel = (idx == pl_selected);
 
             snprintf(pl_row_text[i], sizeof(pl_row_text[i]), "%c%03d. %-45.45s",
-                     is_cur ? '>' : ' ', idx + 1, display_name);
-            pl_tree[obj].ob_state = is_cur ? (OS_SELECTED | OS_CHECKED) : OS_NORMAL;
+                     is_playing ? '>' : ' ', idx + 1, display_name);
+            pl_tree[obj].ob_state = is_sel ? OS_SELECTED : OS_NORMAL;
             pl_tree[obj].ob_flags = OF_SELECTABLE | OF_EXIT;
         }
+
         else
         {
             snprintf(pl_row_text[i], sizeof(pl_row_text[i]), "%-52s", "");
@@ -377,12 +414,12 @@ static void ui_sync_and_redraw(int full_redraw)
 
     if (!st->track_open)
     {
-        snprintf(buf_track,  sizeof(buf_track),  "%-56s", "No track loaded");
+        snprintf(buf_track, sizeof(buf_track), "%-56s", "No track loaded");
         snprintf(buf_artist, sizeof(buf_artist), "%-56s", "Click [Open...] or drop MP3/M3U");
-        snprintf(buf_song,   sizeof(buf_song),   "%-56s", "");
-        snprintf(buf_time,   sizeof(buf_time),   "%-56s", "00:00 / 00:00");
-        snprintf(buf_tech,   sizeof(buf_tech),   "%-56s", "Ready");
-        strcpy(lbl_play,   "Play");
+        snprintf(buf_song, sizeof(buf_song), "%-56s", "");
+        snprintf(buf_time, sizeof(buf_time), "%-56s", "00:00 / 00:00");
+        snprintf(buf_tech, sizeof(buf_tech), "%-56s", "Ready");
+        strcpy(lbl_play, "Play");
     }
     else
     {
@@ -394,20 +431,20 @@ static void ui_sync_and_redraw(int full_redraw)
         snprintf(buf_artist, sizeof(buf_artist), "Artist: %-48.48s",
                  st->id3.artist[0] ? st->id3.artist : "Unknown");
         snprintf(buf_song, sizeof(buf_song), "Title:  %-48.48s",
-                 st->id3.title[0]  ? st->id3.title  : fname);
+                 st->id3.title[0] ? st->id3.title : fname);
 
-        unsigned int m  = st->elapsed_sec / 60U;
-        unsigned int s  = st->elapsed_sec % 60U;
+        unsigned int m = st->elapsed_sec / 60U;
+        unsigned int s = st->elapsed_sec % 60U;
         unsigned int tm = st->total_sec / 60U;
         unsigned int ts = st->total_sec % 60U;
 
         snprintf(buf_time, sizeof(buf_time), "Time: %02u:%02u / %02u:%02u   %-20s",
                  m, s, tm, ts, st->paused ? "[PAUSED]" : "");
 
-        unsigned long bw_hz  = ((unsigned long)st->sample_rate / 2UL) * st->subbands / 32UL;
-        unsigned int  bw_int = (unsigned int)(bw_hz / 1000UL);
-        unsigned int  bw_dec = (unsigned int)((bw_hz % 1000UL) / 100UL);
-        const char   *ch_str = (st->stereo_mode && st->orig_mode != MAD_MODE_SINGLE_CHANNEL) ? "Stereo" : "Mono";
+        unsigned long bw_hz = ((unsigned long)st->sample_rate / 2UL) * st->subbands / 32UL;
+        unsigned int bw_int = (unsigned int)(bw_hz / 1000UL);
+        unsigned int bw_dec = (unsigned int)((bw_hz % 1000UL) / 100UL);
+        const char *ch_str = (st->stereo_mode && st->orig_mode != MAD_MODE_SINGLE_CHANNEL) ? "Stereo" : "Mono";
 
         char tech_tmp[64];
         snprintf(tech_tmp, sizeof(tech_tmp), "%lu kbps | %s | %s | SB:%u (%u.%uk) | %ld/%ld ms",
@@ -416,8 +453,8 @@ static void ui_sync_and_redraw(int full_redraw)
                  st->last_buf_ms, st->realtime_limit_ms);
         snprintf(buf_tech, sizeof(buf_tech), "%-58s", tech_tmp);
 
-        strcpy(lbl_play,   st->paused ? "Resume" : "Pause");
-        strcpy(lbl_rate,   st->is_25khz ? "25.0k" : "12.5k");
+        strcpy(lbl_play, st->paused ? "Resume" : "Pause");
+        strcpy(lbl_rate, st->is_25khz ? "25.0k" : "12.5k");
         strcpy(lbl_stereo, st->stereo_mode ? "Stereo" : "Mono");
     }
 
@@ -461,6 +498,7 @@ static void start_playlist_index(int idx)
         redraw_tree_window(win_hdl, ui_tree, OBJ_TIME_STR, &win_work);
         if (mp3_engine_open_track(pl, idx))
         {
+            pl_selected = idx;
             pl->current = idx;
             ui_sync_and_redraw(1);
             pl_sync_and_redraw(1);
@@ -488,7 +526,7 @@ static void open_file_selector(void)
         fsel_path[0] = (char)('A' + drv);
         fsel_path[1] = ':';
         Dgetpath(&fsel_path[2], drv + 1);
-        strcat(fsel_path, "\*.M*");
+        strcat(fsel_path, "\\*.M*");
     }
     int16_t button = 0;
     wind_update(BEG_UPDATE);
@@ -586,14 +624,123 @@ static void handle_button_click(int16_t obj)
         break;
     }
 }
-static void handle_playlist_click(int16_t obj)
+static void playlist_add_dialog(void)
+{
+    static char add_path[256] = "";
+    static char add_file[64] = "";
+
+    const Mp3Status *st = mp3_engine_get_status();
+    int was_playing = (st->track_open && st->playing && !st->paused);
+    if (was_playing)
+    {
+        mp3_engine_toggle_pause();
+        ui_sync_and_redraw(1);
+    }
+
+    if (add_path[0] == '\0')
+    {
+        int drv = Dgetdrv();
+        add_path[0] = (char)('A' + drv);
+        add_path[1] = ':';
+        Dgetpath(&add_path[2], drv + 1);
+        strcat(add_path, "\\*.M*");
+    }
+
+    int16_t button = 0;
+    wind_update(BEG_UPDATE);
+    fsel_exinput(add_path, add_file, &button, "Add MP3, Folder or M3U");
+    wind_update(END_UPDATE);
+
+    int prev_count = pl->count;
+    if (button == 1)
+    {
+        char full[256];
+        strncpy(full, add_path, sizeof(full) - 1);
+        full[sizeof(full) - 1] = '\0';
+
+        if (add_file[0] != '\0')
+        {
+            char *bs = strrchr(full, '\\');
+            if (bs)
+                *(bs + 1) = '\0';
+            strncat(full, add_file, sizeof(full) - strlen(full) - 1);
+        }
+        playlist_append_path(pl, full);
+    }
+
+    if (was_playing)
+        mp3_engine_toggle_pause();
+
+    ui_sync_and_redraw(1);
+    pl_sync_and_redraw(0);
+
+    if (prev_count == 0 && pl->count > 0)
+        start_playlist_index(0);
+}
+
+static void playlist_save_dialog(void)
+{
+    if (pl->count <= 0)
+        return;
+
+    static char save_path[256] = "";
+    static char save_file[64] = "PLAYLIST.M3U";
+
+    const Mp3Status *st = mp3_engine_get_status();
+    int was_playing = (st->track_open && st->playing && !st->paused);
+    if (was_playing)
+    {
+        mp3_engine_toggle_pause();
+        ui_sync_and_redraw(1);
+    }
+
+    if (save_path[0] == '\0')
+    {
+        int drv = Dgetdrv();
+        save_path[0] = (char)('A' + drv);
+        save_path[1] = ':';
+        Dgetpath(&save_path[2], drv + 1);
+        strcat(save_path, "\\*.M3U");
+    }
+
+    int16_t button = 0;
+    wind_update(BEG_UPDATE);
+    fsel_exinput(save_path, save_file, &button, "Save Playlist (.M3U)");
+    wind_update(END_UPDATE);
+
+    if (button == 1 && save_file[0] != '\0')
+    {
+        char full[256];
+        strncpy(full, save_path, sizeof(full) - 1);
+        full[sizeof(full) - 1] = '\0';
+
+        char *bs = strrchr(full, '\\');
+        if (bs)
+            *(bs + 1) = '\0';
+        strncat(full, save_file, sizeof(full) - strlen(full) - 1);
+
+        if (!playlist_save_m3u(pl, full))
+            form_alert(1, "[3][Could not save playlist!][OK]");
+    }
+
+    if (was_playing)
+        mp3_engine_toggle_pause();
+
+    ui_sync_and_redraw(1);
+    pl_sync_and_redraw(0);
+}
+static void handle_playlist_click(int16_t obj, int16_t clicks)
 {
     if (obj >= PL_ROW_FIRST && obj <= PL_ROW_LAST)
     {
         int target_idx = pl_scroll_top + (obj - PL_ROW_FIRST);
         if (target_idx >= 0 && target_idx < pl->count)
         {
-            start_playlist_index(target_idx);
+            pl_selected = target_idx;
+            if (clicks >= 2)
+                start_playlist_index(target_idx);
+            else
+                pl_sync_and_redraw(0);
         }
     }
     else if (obj == PL_BTN_UP)
@@ -611,6 +758,63 @@ static void handle_playlist_click(int16_t obj)
             pl_scroll_top += 4;
             pl_sync_and_redraw(0);
         }
+    }
+    else if (obj == PL_BTN_ADD)
+    {
+        playlist_add_dialog();
+    }
+    else if (obj == PL_BTN_REM)
+    {
+        if (pl->count > 0 && pl_selected >= 0 && pl_selected < pl->count)
+        {
+            int removed_idx = pl_selected;
+            int was_current = (removed_idx == pl->current);
+            const Mp3Status *st = mp3_engine_get_status();
+            int was_open = st->track_open;
+
+            playlist_remove(pl, removed_idx);
+            if (pl_selected >= pl->count && pl_selected > 0)
+                pl_selected = pl->count - 1;
+
+            if (pl->count == 0)
+            {
+                pl_selected = 0;
+                mp3_engine_close_track();
+                ui_sync_and_redraw(1);
+                pl_sync_and_redraw(0);
+            }
+            else if (was_current && was_open)
+            {
+                start_playlist_index(pl->current);
+            }
+            else
+            {
+                ui_sync_and_redraw(1);
+                pl_sync_and_redraw(0);
+            }
+        }
+    }
+    else if (obj == PL_BTN_MVUP)
+    {
+        if (pl->count > 1 && pl_selected > 0)
+        {
+            pl_selected = playlist_move(pl, pl_selected, -1);
+            ui_sync_and_redraw(1);
+            pl_sync_and_redraw(0);
+        }
+    }
+    else if (obj == PL_BTN_MVDN)
+    {
+        if (pl->count > 1 && pl_selected + 1 < pl->count)
+        {
+            pl_selected = playlist_move(pl, pl_selected, 1);
+            ui_sync_and_redraw(1);
+            pl_sync_and_redraw(0);
+        }
+    }
+    else if (obj == PL_BTN_SAVE)
+    {
+        playlist_save_dialog();
     }
 }
 int main(int argc, char *argv[])
@@ -696,7 +900,7 @@ int main(int argc, char *argv[])
 
         int16_t events = evnt_multi(
             MU_MESAG | MU_BUTTON | MU_KEYBD | MU_TIMER,
-            1, 1, 1,
+            2, 1, 1,
             0, 0, 0, 0, 0,
             0, 0, 0, 0, 0,
             msg,
@@ -788,9 +992,9 @@ int main(int argc, char *argv[])
             else if (win_pl_hdl >= 0 && clicked_win == win_pl_hdl)
             {
                 int16_t obj = objc_find(pl_tree, PL_ROOT, MAX_DEPTH, mx, my);
-                if (obj >= PL_ROW_FIRST && obj <= PL_BTN_DOWN)
+                if (obj >= PL_ROW_FIRST && obj <= PL_BTN_SAVE)
                 {
-                    handle_playlist_click(obj);
+                    handle_playlist_click(obj, bclicks);
                 }
             }
         }
@@ -807,9 +1011,9 @@ int main(int argc, char *argv[])
             else if (scancode == 0x4D)
                 handle_button_click(OBJ_BTN_FWD);
             else if (scancode == 0x48)
-                handle_playlist_click(PL_BTN_UP);
+                handle_playlist_click(PL_BTN_UP,1);
             else if (scancode == 0x50)
-                handle_playlist_click(PL_BTN_DOWN);
+                handle_playlist_click(PL_BTN_DOWN,1);
             else if (ascii == '+')
                 handle_button_click(OBJ_BTN_SBP);
             else if (ascii == '-')
