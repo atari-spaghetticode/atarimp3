@@ -115,7 +115,7 @@ During playback, the player displays a compact single-line status bar:
 make clean && make
 ```
 
-This produces `tt_mp3.ttp` with TT-RAM flags (`-mprg-flags=0x07`) so both program code and decoding buffers reside in fast 32-bit TT-RAM while the double-buffered DMA ring sits in FreeMiNT-compatible global ST-RAM.
+This produces `atarimp3.ttp` with TT-RAM flags (`-mprg-flags=0x07`) so both program code and decoding buffers reside in fast 32-bit TT-RAM while the double-buffered DMA ring sits in FreeMiNT-compatible global ST-RAM.
 
 ---
 
