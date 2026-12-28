@@ -1,6 +1,5 @@
 #include <mint/osbind.h>
 #include <string.h>
-#include <stdio.h>
 #include "id3.h"
 
 static char unicode_to_atari(uint32_t cp)
@@ -10,70 +9,41 @@ static char unicode_to_atari(uint32_t cp)
 
     switch (cp)
     {
-    case 0x00C4:
-        return (char)0x8E; /* Ä */
-    case 0x00D6:
-        return (char)0x99; /* Ö */
-    case 0x00DC:
-        return (char)0x9A; /* Ü */
-    case 0x00E4:
-        return (char)0x84; /* ä */
-    case 0x00F6:
-        return (char)0x94; /* ö */
-    case 0x00FC:
-        return (char)0x81; /* ü */
-    case 0x00DF:
-        return (char)0x9E; /* ß */
-    case 0x00C9:
-        return (char)0x90; /* É */
-    case 0x00E0:
-        return (char)0x85; /* à */
-    case 0x00E1:
-        return (char)0xA0; /* á */
-    case 0x00E2:
-        return (char)0x83; /* â */
-    case 0x00E7:
-        return (char)0x87; /* ç */
-    case 0x00E8:
-        return (char)0x8A; /* è */
-    case 0x00E9:
-        return (char)0x82; /* é */
-    case 0x00EA:
-        return (char)0x88; /* ê */
-    case 0x00F1:
-        return (char)0xA4; /* ñ */
-    case 0x00F3:
-        return (char)0xA2; /* ó */
-    case 0x00F4:
-        return (char)0x93; /* ô */
-    case 0x00F9:
-        return (char)0x97; /* ù */
-    case 0x00FA:
-        return (char)0xA3; /* ú */
-    case 0x00FB:
-        return (char)0x96; /* û */
-    case 0x00A9:
-        return (char)0xBD; /* © */
-    case 0x00AE:
-        return (char)0xBE; /* ® */
-    case 0x00B0:
-        return (char)0xF8; /* ° */
+    case 0x00C4: return (char)0x8E; /* Ä */
+    case 0x00D6: return (char)0x99; /* Ö */
+    case 0x00DC: return (char)0x9A; /* Ü */
+    case 0x00E4: return (char)0x84; /* ä */
+    case 0x00F6: return (char)0x94; /* ö */
+    case 0x00FC: return (char)0x81; /* ü */
+    case 0x00DF: return (char)0x9E; /* ß */
+    case 0x00C9: return (char)0x90; /* É */
+    case 0x00E0: return (char)0x85; /* à */
+    case 0x00E1: return (char)0xA0; /* á */
+    case 0x00E2: return (char)0x83; /* â */
+    case 0x00E7: return (char)0x87; /* ç */
+    case 0x00E8: return (char)0x8A; /* è */
+    case 0x00E9: return (char)0x82; /* é */
+    case 0x00EA: return (char)0x88; /* ê */
+    case 0x00F1: return (char)0xA4; /* ñ */
+    case 0x00F3: return (char)0xA2; /* ó */
+    case 0x00F4: return (char)0x93; /* ô */
+    case 0x00F9: return (char)0x97; /* ù */
+    case 0x00FA: return (char)0xA3; /* ú */
+    case 0x00FB: return (char)0x96; /* û */
+    case 0x00A9: return (char)0xBD; /* © */
+    case 0x00AE: return (char)0xBE; /* ® */
+    case 0x00B0: return (char)0xF8; /* ° */
     case 0x2013:
     case 0x2014:
-    case 0x2212:
-        return '-';
+    case 0x2212: return '-';
     case 0x2018:
     case 0x2019:
-    case 0x201A:
-        return '\'';
+    case 0x201A: return '\'';
     case 0x201C:
     case 0x201D:
-    case 0x201E:
-        return '"';
-    case 0x2026:
-        return '.';
-    default:
-        return '_';
+    case 0x201E: return '"';
+    case 0x2026: return '.';
+    default:     return '_';
     }
 }
 
@@ -176,7 +146,7 @@ static void extract_id3v2_text(const uint8_t *src, uint32_t len, char *dst, size
     dst[out] = '\0';
 }
 
-static void print_id3v1_tag(int16_t fh, long file_size)
+static void read_id3v1_tag(int16_t fh, long file_size, Id3Info *info)
 {
     if (file_size < 128L)
         return;
@@ -186,46 +156,27 @@ static void print_id3v1_tag(int16_t fh, long file_size)
         uint8_t tag[128];
         if (Fread(fh, 128L, tag) == 128L && tag[0] == 'T' && tag[1] == 'A' && tag[2] == 'G')
         {
-            char title[31], artist[31], album[31], year[5];
-            memcpy(title, &tag[3], 30);
-            title[30] = '\0';
-            memcpy(artist, &tag[33], 30);
-            artist[30] = '\0';
-            memcpy(album, &tag[63], 30);
-            album[30] = '\0';
-            memcpy(year, &tag[93], 4);
-            year[4] = '\0';
+            memcpy(info->title,  &tag[3],  30); info->title[30]  = '\0';
+            memcpy(info->artist, &tag[33], 30); info->artist[30] = '\0';
+            memcpy(info->album,  &tag[63], 30); info->album[30]  = '\0';
+            memcpy(info->year,   &tag[93],  4); info->year[4]    = '\0';
 
-            for (int i = 29; i >= 0 && (title[i] == ' ' || title[i] == '\0'); --i)
-                title[i] = '\0';
-            for (int i = 29; i >= 0 && (artist[i] == ' ' || artist[i] == '\0'); --i)
-                artist[i] = '\0';
-            for (int i = 29; i >= 0 && (album[i] == ' ' || album[i] == '\0'); --i)
-                album[i] = '\0';
+            for (int i = 29; i >= 0 && (info->title[i]  == ' ' || info->title[i]  == '\0'); --i) info->title[i]  = '\0';
+            for (int i = 29; i >= 0 && (info->artist[i] == ' ' || info->artist[i] == '\0'); --i) info->artist[i] = '\0';
+            for (int i = 29; i >= 0 && (info->album[i]  == ' ' || info->album[i]  == '\0'); --i) info->album[i]  = '\0';
 
-            latin1_to_atari_inplace(title);
-            latin1_to_atari_inplace(artist);
-            latin1_to_atari_inplace(album);
-
-            char line[128];
-            if (artist[0] != '\0' || title[0] != '\0')
-            {
-                sprintf(line, "ID3v1: %s - %s\r\n",
-                        artist[0] ? artist : "Unbekannt",
-                        title[0] ? title : "Unbekannt");
-                (void)Cconws(line);
-            }
-            if (album[0] != '\0')
-            {
-                sprintf(line, "Album: %s (%s)\r\n", album, year[0] ? year : "----");
-                (void)Cconws(line);
-            }
+            latin1_to_atari_inplace(info->title);
+            latin1_to_atari_inplace(info->artist);
+            latin1_to_atari_inplace(info->album);
         }
     }
 }
 
-void parse_id3_tags(int16_t fh)
+void parse_id3_tags(int16_t fh, Id3Info *out_info)
 {
+    Id3Info local_info;
+    memset(&local_info, 0, sizeof(local_info));
+
     long file_size = Fseek(0L, fh, 2);
     (void)Fseek(0L, fh, 0);
 
@@ -233,6 +184,7 @@ void parse_id3_tags(int16_t fh)
     if (Fread(fh, 10L, hdr) != 10L)
     {
         (void)Fseek(0L, fh, 0);
+        if (out_info) *out_info = local_info;
         return;
     }
 
@@ -252,13 +204,9 @@ void parse_id3_tags(int16_t fh)
         if (file_size > 0 && (long)audio_offset >= file_size)
         {
             (void)Fseek(0L, fh, 0);
+            if (out_info) *out_info = local_info;
             return;
         }
-
-        char title[64] = {0};
-        char artist[64] = {0};
-        char album[64] = {0};
-        char year[8] = {0};
 
         uint32_t limit = (tag_size < 4096UL) ? tag_size : 4096UL;
         uint32_t pos = 0;
@@ -318,13 +266,13 @@ void parse_id3_tags(int16_t fh)
                 if (Fread(fh, (long)to_read, text_buf) == (long)to_read)
                 {
                     if (is_tit2)
-                        extract_id3v2_text(text_buf, to_read, title, sizeof(title));
+                        extract_id3v2_text(text_buf, to_read, local_info.title, sizeof(local_info.title));
                     else if (is_tpe1)
-                        extract_id3v2_text(text_buf, to_read, artist, sizeof(artist));
+                        extract_id3v2_text(text_buf, to_read, local_info.artist, sizeof(local_info.artist));
                     else if (is_talb)
-                        extract_id3v2_text(text_buf, to_read, album, sizeof(album));
+                        extract_id3v2_text(text_buf, to_read, local_info.album, sizeof(local_info.album));
                     else if (is_year)
-                        extract_id3v2_text(text_buf, to_read, year, sizeof(year));
+                        extract_id3v2_text(text_buf, to_read, local_info.year, sizeof(local_info.year));
                 }
                 if (fsize > to_read)
                     (void)Fseek((long)(fsize - to_read), fh, 1);
@@ -337,27 +285,12 @@ void parse_id3_tags(int16_t fh)
             pos += 10 + fsize;
         }
 
-        if (artist[0] != '\0' || title[0] != '\0')
-        {
-            char line[160];
-            sprintf(line, "ID3v2: %s - %s\r\n",
-                    artist[0] ? artist : "Unbekannt",
-                    title[0] ? title : "Unbekannt");
-            (void)Cconws(line);
-
-            if (album[0] != '\0')
-            {
-                sprintf(line, "Album: %s (%s)\r\n", album, year[0] ? year : "----");
-                (void)Cconws(line);
-            }
-        }
-
-        /* Direkt hinter den ID3v2-Tag (und hinter eventuelle Coverbilder) positionieren! */
+        if (out_info) *out_info = local_info;
         (void)Fseek((long)audio_offset, fh, 0);
         return;
     }
 
-    /* Fallback auf ID3v1 am Dateiende und danach sauber auf Dateianfang zurück */
-    print_id3v1_tag(fh, file_size);
+    read_id3v1_tag(fh, file_size, &local_info);
+    if (out_info) *out_info = local_info;
     (void)Fseek(0L, fh, 0);
 }

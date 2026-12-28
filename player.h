@@ -11,7 +11,7 @@
 #define MX_PREFTTRAM  3
 #endif
 
-#define PLAYER_VERSION "1.0.0"
+#define PLAYER_VERSION "1.1.0"
 #define PLAYER_BUILD   __DATE__
 
 #define RINGBUF_SIZE        65536L

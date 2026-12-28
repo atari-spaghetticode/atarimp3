@@ -1,10 +1,19 @@
-# Atari TT030 / 68k Real-Time MP3 Player (`atarimp3.ttp` v1.0.0)
+# Atari TT030 / 68k Real-Time MP3 Player (atarimp3 v1.1.0)
 
-A lightweight, hardware-tailored MPEG-1/2 Layer III (MP3) audio player for the **Atari TT030** (32 MHz 68030) and accelerated Motorola 68k machines (68020 STE boosters, 50 MHz 68030, 68040, 68060, CT60, Hatari).
+A lightweight, hardware-tailored MPEG-1/2 Layer III (MP3) audio player for the Atari TT030 (32 MHz 68030) and accelerated Motorola 68k machines (68020 STE boosters, 50 MHz 68030, 68040, 68060, CT60, Hatari). Available as both a fast console tool (atarimp3.ttp) and a native GEM desktop application (atarimp3.prg).
 
-Unlike general-purpose players that calculate all 32 frequency subbands and full stereo unconditionally, `tt_mp3.ttp` adapts its decoding workload directly to the capabilities of the 68030 CPU and the Atari TT STE/TT-compatible 8-bit DMA sound hardware.
+Unlike general-purpose players that calculate all 32 frequency subbands and full stereo unconditionally, `atarimp3.ttp` adapts its decoding workload directly to the capabilities of the 68030 CPU and the Atari TT STE/TT-compatible 8-bit DMA sound hardware.
 
 ---
+
+![Atari MP3 GEM Player](doc/atarimp3_gem.png)
+
+---
+![Atari MP3 TTP Player Console help](doc/atarimp3_ttp_help.png)
+
+---
+
+![Atari MP3 TTP Player Console play](doc/atarimp3_ttp_play.png)
 
 ## Features
 
@@ -23,9 +32,18 @@ Unlike general-purpose players that calculate all 32 frequency subbands and full
 
 ---
 
+## GEM Desktop Version (atarimp3.prg)
+
+- Self-Contained GEM Window: Runs without an external .RSC file and works in ST-High (640×400), TT-Medium/High, Falcon, and FreeMiNT/XaAES/MagiC.
+- Interactive Playlist Window (List / [L]): Displays loaded tracks using ID3 Artist - Title metadata (falling back to filenames), highlights the active track, and supports direct track selection and scrolling.
+- TOS 3.06 Folder Loading & Drag & Drop: Supports VA_START multi-file drag & drop on modern desktops (Thing, TeraDesk, Jinnee, MagXDesk) as well as loading entire folders directly via the TOS file selector (Open... → click OK with *.MP3 selected).
+- 3-Stage Loop Mode (Loop → Lp:All → Lp:One): Cycles between no repeat, repeating the entire playlist, or looping the current track.
+
+---
+
 ## Hardware Compatibility (TT030, STE 68020 Boosters, Falcon 030, 68040 & CT60/060)
 
-`tt_mp3.ttp` detects the host processor via the Atari `_CPU` cookie at startup and adapts its low-level hardware handling automatically:
+`atarimp3.ttp/prg` detects the host processor via the Atari `_CPU` cookie at startup and adapts its low-level hardware handling automatically:
 
 - **Atari TT030 (68030 @ 32 MHz / 50 MHz):**
   - Enables 68030 Instruction & Data Caches including **Burst Mode** (`CACR` bitmask `0x3919`).
@@ -44,10 +62,10 @@ Unlike general-purpose players that calculate all 32 frequency subbands and full
 
 ## Usage
 
-Run `tt_mp3.ttp` from a shell (FreeMiNT, Bash, Mupfel) or install it as a `.TTP` application on the TOS/MagScreen/Thing/TeraDesk desktop:
+Run `atarimp3.ttp` from a shell (FreeMiNT, Bash, Mupfel) or install it as a `.TTP` application on the TOS/MagScreen/Thing/TeraDesk desktop:
 
 ```text
-tt_mp3.ttp [options] <file.mp3 | *.mp3 | playlist.m3u> [...]
+atarimp3.ttp [options] <file.mp3 | *.mp3 | playlist.m3u> [...]
 ```
 
 ### Command-Line Options
@@ -60,12 +78,10 @@ tt_mp3.ttp [options] <file.mp3 | *.mp3 | playlist.m3u> [...]
 ### Examples
 
 ```text
-tt_mp3.ttp song.mp3
-tt_mp3.ttp -s D:\MP3\*.MP3
-tt_mp3.ttp -l -s favorites.m3u
+atarimp3.ttp song.mp3
+atarimp3.ttp -s D:\MP3\*.MP3
+atarimp3.ttp -l -s favorites.m3u
 ```
-
-*(If started without arguments, it defaults to `TEST.MP3` in the current directory.)*
 
 ---
 
@@ -121,13 +137,15 @@ This produces `atarimp3.ttp` with TT-RAM flags (`-mprg-flags=0x07`) so both prog
 
 ## Project Structure
 
-- `main.c` — Main loop, 3-stage auto-calibration, ring buffer, seeking, and keyboard UI
+- `main.c` — Console frontend (atarimp3.ttp)
+- `gem_main.c` — GEM window frontend (atarimp3.prg), built-in OBJECT trees, fsel_exinput loader, and VA_START handler
 - `dma_audio.c` — Atari TT/STE DMA sound hardware driver (`0xFFFF8900` registers, lock-free ring polling)
 - `dither.s` — Hand-optimized 68030 assembly linear resampler and 2-tap TPDF ditherer (mono & stereo)
 - `cache.c` — Host CPU detection (`_CPU` cookie) and 68020/68030/68040/68060 cache & DMA coherency helpers
 - `id3.c` / `id3.h` — ID3v2 (UTF-8/UTF-16/Latin-1) & ID3v1 parser with Atari ST character mapping
 - `playlist.c` / `playlist.h` — `.m3u` parser, TOS wildcard expander (`Fsfirst`/`Fsnext`), and Fisher-Yates shuffle
 - `player.h` — Shared version info, memory flags, and assembly prototypes
+- `mp3_engine.c` / `mp3_engine.h` — Shared audio engine, 3-stage auto-calibration, ring buffer, seeking, and playback controls
 
 ## License
 

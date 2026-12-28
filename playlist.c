@@ -3,6 +3,60 @@
 #include <string.h>
 #include <ctype.h>
 #include "playlist.h"
+#include "id3.h"
+
+#include <stdint.h>
+#include <mint/osbind.h>
+#include <string.h>
+#include <stdio.h>
+#include <ctype.h>
+#include "playlist.h"
+#include "id3.h"
+
+/* Hilfsfunktion: Extrahiert reinen Dateinamen ohne Pfad */
+static const char *get_filename_only(const char *path)
+{
+    const char *s1 = strrchr(path, '\\');
+    const char *s2 = strrchr(path, '/');
+    const char *sep = (s1 > s2) ? s1 : s2;
+    return sep ? (sep + 1) : path;
+}
+
+static void playlist_add(Playlist *pl, const char *path)
+{
+    if (pl->count >= MAX_PLAYLIST_ITEMS || !path || path[0] == '\0') return;
+
+    int idx = pl->count;
+    strncpy(pl->paths[idx], path, MAX_PATH_LEN - 1);
+    pl->paths[idx][MAX_PATH_LEN - 1] = '\0';
+
+    /* ID3-Tags kurz auslesen für schönes Playlist-Label */
+    Id3Info info;
+    memset(&info, 0, sizeof(info));
+
+    long fh = Fopen(path, 0);
+    if (fh >= 0)
+    {
+        parse_id3_tags((int16_t)fh, &info);
+        (void)Fclose((int16_t)fh);
+    }
+
+    if (info.artist[0] != '\0' && info.title[0] != '\0')
+    {
+        snprintf(pl->labels[idx], MAX_LABEL_LEN, "%s - %s", info.artist, info.title);
+    }
+    else if (info.title[0] != '\0')
+    {
+        strncpy(pl->labels[idx], info.title, MAX_LABEL_LEN - 1);
+    }
+    else
+    {
+        strncpy(pl->labels[idx], get_filename_only(path), MAX_LABEL_LEN - 1);
+    }
+    pl->labels[idx][MAX_LABEL_LEN - 1] = '\0';
+
+    pl->count++;
+}
 
 static int has_extension_ci(const char *path, const char *ext)
 {
@@ -34,14 +88,6 @@ static void extract_dir_prefix(const char *filepath, char *dir_out, size_t max_l
     if (len >= max_len) len = max_len - 1;
     memcpy(dir_out, filepath, len);
     dir_out[len] = '\0';
-}
-
-static void playlist_add(Playlist *pl, const char *path)
-{
-    if (pl->count >= MAX_PLAYLIST_ITEMS || !path || path[0] == '\0') return;
-    strncpy(pl->paths[pl->count], path, MAX_PATH_LEN - 1);
-    pl->paths[pl->count][MAX_PATH_LEN - 1] = '\0';
-    pl->count++;
 }
 
 static void playlist_add_wildcard(Playlist *pl, const char *pattern)
@@ -161,3 +207,66 @@ void playlist_build(Playlist *pl, int argc, char *argv[])
     }
 }
 
+static void playlist_add_single_arg(Playlist *pl, const char *arg)
+{
+    if (!arg || arg[0] == '\0') return;
+
+    if (strcmp(arg, "-s") == 0 || strcmp(arg, "-S") == 0) {
+        pl->shuffle = 1;
+    } else if (strcmp(arg, "-l") == 0 || strcmp(arg, "-L") == 0) {
+        pl->loop = 1;
+    } else if (strchr(arg, '*') != NULL || strchr(arg, '?') != NULL) {
+        playlist_add_wildcard(pl, arg);
+    } else if (has_extension_ci(arg, ".m3u")) {
+        playlist_add_m3u(pl, arg);
+    } else {
+        playlist_add(pl, arg);
+    }
+}
+
+void playlist_add_commandline(Playlist *pl, const char *cmdline)
+{
+    if (!cmdline) return;
+
+    char token[MAX_PATH_LEN];
+    const char *p = cmdline;
+
+    while (*p != '\0' && pl->count < MAX_PLAYLIST_ITEMS)
+    {
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (*p == '\0')
+            break;
+
+        size_t tlen = 0;
+        char quote = 0;
+
+        if (*p == '\'' || *p == '"')
+        {
+            quote = *p++;
+        }
+
+        while (*p != '\0')
+        {
+            if (quote)
+            {
+                if (*p == quote)
+                {
+                    p++;
+                    break;
+                }
+            }
+            else if (*p == ' ' || *p == '\t')
+            {
+                break;
+            }
+
+            if (tlen + 1 < sizeof(token))
+                token[tlen++] = *p;
+            p++;
+        }
+
+        token[tlen] = '\0';
+        playlist_add_single_arg(pl, token);
+    }
+}

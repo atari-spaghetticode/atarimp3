@@ -3,8 +3,15 @@
 
 #include <stdint.h>
 
-/* Liest ID3v2 (mit ID3v1-Fallback), gibt Titel/Interpret/Album aus
- * und positioniert den Dateizeiger exakt auf den Beginn der MP3-Audiodaten. */
-void parse_id3_tags(int16_t fh);
+typedef struct {
+    char title[64];
+    char artist[64];
+    char album[64];
+    char year[8];
+} Id3Info;
+
+/* Liest ID3v2 (mit ID3v1-Fallback) in out_info (optional) und positioniert
+ * den Dateizeiger exakt auf den Beginn der MP3-Audiodaten. */
+void parse_id3_tags(int16_t fh, Id3Info *out_info);
 
 #endif /* ID3_H */
