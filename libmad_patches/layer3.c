@@ -2436,9 +2436,14 @@ enum mad_error III_decode(struct mad_bitptr *ptr, struct mad_frame *frame,
       }
 
       /* Joint-Stereo Mid-Kanal (L+R)/sqrt(2) nur im Mono-Modus um 3 dB absenken */
-      if (!mad_stereo_mode && header->mode == MAD_MODE_JOINT_STEREO && channel->global_gain >= 2) {
-        channel->global_gain -= 2;
-      }
+      //if (!mad_stereo_mode && header->mode == MAD_MODE_JOINT_STEREO && channel->global_gain >= 2) {
+      //  channel->global_gain -= 2;
+      //}
+      int gain_att = (!mad_stereo_mode && header->mode == MAD_MODE_JOINT_STEREO) ? 2 : 1;
+      if (channel->global_gain >= gain_att)
+        channel->global_gain -= gain_att;
+      else
+        channel->global_gain = 0;
 
       error = III_huffdecode(ptr, xr[ch], channel, sfbwidth[ch], part2_length);
       if (error)

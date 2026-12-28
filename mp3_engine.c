@@ -559,12 +559,16 @@ void mp3_engine_seek(long delta_sec)
 }
 void mp3_engine_set_subbands(unsigned int sb)
 {
-    if (sb < 4)
-        sb = 4;
-    if (sb > 15)
-        sb = 15;
+    if (sb < 4)  sb = 4;
+    if (sb > 15) sb = 15;
     mad_max_subbands = sb;
-    status.subbands = sb;
+    status.subbands  = sb;
+
+    if (status.track_open && dec)
+    {
+        mad_frame_mute(&dec->frame);
+        mad_synth_mute(&dec->synth);
+    }
 }
 void mp3_engine_toggle_rate(void)
 {
@@ -594,6 +598,11 @@ void mp3_engine_toggle_stereo(void)
 {
     mad_stereo_mode = !mad_stereo_mode;
     status.stereo_mode = (int)mad_stereo_mode;
+    if (status.track_open && dec)
+    {
+        mad_frame_mute(&dec->frame);
+        mad_synth_mute(&dec->synth);
+    }
 }
 const Mp3Status *mp3_engine_get_status(void)
 {
