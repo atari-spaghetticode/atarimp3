@@ -8,6 +8,8 @@ STRIP   = m68k-atari-mint-strip
 
 # Name der ausführbaren TOS-Datei (.TTP = TOS Takes Parameters)
 TARGET  = atarimp3.ttp
+VERSION = 1.0.0
+ZIPNAME = atarimp3_v$(VERSION).zip
 
 # Alle C- und Assembler-Quelldateien des Projekts
 C_SRCS  = main.c dma_audio.c cache.c id3.c playlist.c
@@ -43,7 +45,7 @@ LIBS    = -lmad
 # =========================================================================
 # Build-Regeln
 # =========================================================================
-.PHONY: all clean debug
+.PHONY: all clean debug readme release
 
 all: $(TARGET)
 
@@ -69,6 +71,21 @@ main.o: main.c player.h id3.h playlist.h
 debug: CFLAGS = -m68030 -O1 -g -Wall
 debug: $(OBJS)
 	$(CC) $(LDFLAGS) -g -o $(TARGET) $(OBJS) $(LIBS)
+
+# Erzeugt ein 80-Spalten-kompatibles Atari-TOS README.TXT (CRLF, max. 78 Zeichen)
+readme: README.md
+	@sed -e 's/```[a-z]*//g' \
+	     -e 's/\*\*//g' \
+	     -e 's/`//g' README.md \
+	| fold -s -w 78 \
+	| sed 's/$$/\r/' > README.TXT
+	@echo "README.TXT (ST-High 80-Spalten / CRLF) erstellt."
+
+# Baut das komplette Release-Paket (atarimp3.ttp + README.TXT + LICENSE)
+release: all readme
+	rm -f $(ZIPNAME)
+	zip -q $(ZIPNAME) $(TARGET) README.TXT LICENSE
+	@echo "Release-Paket erstellt: $(ZIPNAME)"
 
 # Aufräumen
 clean:
