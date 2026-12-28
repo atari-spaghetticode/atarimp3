@@ -1,4 +1,4 @@
-# Atari TT030 / 68k Real-Time MP3 Player (atarimp3 v1.1.0)
+# Atari TT030 / 68k Real-Time MP3 Player (atarimp3 v1.2.0)
 
 A lightweight, hardware-tailored MPEG-1/2 Layer III (MP3) audio player for the Atari TT030 (32 MHz 68030) and accelerated Motorola 68k machines (68020 STE boosters, 50 MHz 68030, 68040, 68060, CT60, Hatari). Available as both a fast console tool (atarimp3.ttp) and a native GEM desktop application (atarimp3.prg).
 
@@ -29,6 +29,7 @@ Unlike general-purpose players that calculate all 32 frequency subbands and full
 - **ID3v2 & ID3v1 Metadata Support:** Parses UTF-8, UTF-16 (LE/BE), and ISO-8859-1 tags, maps European umlauts/accents (`ä, ö, ü, ß, é, ...`) to the native Atari ST character set, and safely skips large embedded album art (`APIC`).
 - **Playlist & Wildcard Support:** Supports single files, multiple files, shell globbing (`*.mp3`), native TOS wildcards (`D:\MUSIC\*.MP3`), and `.m3u` playlists (with shuffle `-s` and loop `-l`).
 - **Stream Validation:** Verifies valid MPEG Layer III sync headers before playback to skip non-MP3 files cleanly.
+- 1.5 dB DAC-Headroom to reduce clippiing
 
 ---
 
@@ -38,6 +39,7 @@ Unlike general-purpose players that calculate all 32 frequency subbands and full
 - Interactive Playlist Window (List / [L]): Displays loaded tracks using ID3 Artist - Title metadata (falling back to filenames), highlights the active track, and supports direct track selection and scrolling.
 - TOS 3.06 Folder Loading & Drag & Drop: Supports VA_START multi-file drag & drop on modern desktops (Thing, TeraDesk, Jinnee, MagXDesk) as well as loading entire folders directly via the TOS file selector (Open... → click OK with *.MP3 selected).
 - 3-Stage Loop Mode (Loop → Lp:All → Lp:One): Cycles between no repeat, repeating the entire playlist, or looping the current track.
+- Playlist-Editor (+, -, Up, Dn, Save as .M3U, single-click selection & double-click playback
 
 ---
 
